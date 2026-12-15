@@ -1,18 +1,12 @@
 ---
 import Layout from '../layouts/Layout.astro';
 
-// Placeholder data - will be replaced with actual data from JSON
-const artists = [
-  { name: "Neon Trees", showCount: 45, yearsActive: "2006-2012" },
-  { name: "Joshua James", showCount: 42, yearsActive: "2006-2018" },
-  { name: "Cory Mon", showCount: 38, yearsActive: "2006-2015" },
-  // ... more artists will be loaded from data
-];
+const years = Array.from({ length: 21 }, (_, i) => 2006 + i);
 ---
 
 <Layout title="Velour Artists">
   <section class="container mx-auto px-4 py-12">
-    <h1 class="text-4xl font-bold text-white mb-4">Velour Artists</h1>
+    <h1 class="text-3xl md:text-4xl font-bold text-white mb-4">Velour Artists</h1>
     <p class="text-gray-400 mb-8 max-w-2xl">
       Browse through thousands of artists who have performed at Velour Live Music Gallery since 2006.
     </p>
@@ -20,7 +14,7 @@ const artists = [
     <!-- Search -->
     <div class="mb-8">
       <input
-        type="text"
+        type="search"
         id="artist-search"
         placeholder="Search artists..."
         class="search-input max-w-md"
@@ -30,28 +24,28 @@ const artists = [
     <!-- Filters -->
     <div class="flex flex-wrap gap-4 mb-8">
       <select id="sort-by" class="bg-gray-800 border border-gray-700 rounded-lg px-4 py-2 text-gray-100">
-        <option value="name">Sort by Name</option>
-        <option value="shows">Sort by Show Count</option>
+        <option value="shows">Most shows</option>
+        <option value="name">Name (A–Z)</option>
         <option value="recent">Most Recent</option>
         <option value="earliest">Earliest</option>
       </select>
       <select id="year-filter" class="bg-gray-800 border border-gray-700 rounded-lg px-4 py-2 text-gray-100">
         <option value="">All Years</option>
-        {Array.from({ length: 20 }, (_, i) => 2006 + i).map((year) => (
+        {years.map((year) => (
           <option value={year}>{year}</option>
         ))}
       </select>
     </div>
 
     <!-- Artists Grid -->
-    <div id="artists-grid" class="grid md:grid-cols-2 lg:grid-cols-3 gap-4">
+    <div id="artists-grid" class="grid sm:grid-cols-2 lg:grid-cols-3 gap-3 md:gap-4">
       <div class="text-center py-12 col-span-full text-gray-500">
         Loading artists...
       </div>
     </div>
 
     <!-- Pagination -->
-    <div id="pagination" class="flex justify-center gap-2 mt-8">
+    <div id="pagination" class="flex flex-wrap justify-center gap-2 mt-8">
       <!-- Pagination will be rendered by JavaScript -->
     </div>
   </section>
@@ -59,7 +53,7 @@ const artists = [
 
 <script>
   // Client-side artist search and filtering
-  // This will load data from /data/artists.json
+  // Loads the small list built by scripts/build-data.mjs
 
   interface Artist {
     id: string;
@@ -77,11 +71,11 @@ const artists = [
 
   async function loadArtists() {
     try {
-      const response = await fetch('/data/artists.json');
+      const response = await fetch('/data/artists-index.json');
       if (response.ok) {
-        allArtists = await response.json();
-        filteredArtists = [...allArtists];
-        renderArtists();
+        const rows: [string, string, number, number, number][] = await response.json();
+        allArtists = rows.map(([id, name, showCount, firstYear, lastYear]) => ({ id, name, showCount, firstYear, lastYear }));
+        filterArtists('', '');
       } else {
         showPlaceholder();
       }
@@ -188,11 +182,12 @@ const artists = [
 
       return matchesSearch && matchesYear;
     });
-    currentPage = 1;
-    renderArtists();
+    sortArtists(currentSort);
   }
 
+  let currentSort = 'shows';
   function sortArtists(sortBy: string) {
+    currentSort = sortBy;
     switch (sortBy) {
       case 'shows':
         filteredArtists.sort((a, b) => b.showCount - a.showCount);
@@ -204,11 +199,14 @@ const artists = [
         filteredArtists.sort((a, b) => a.firstYear - b.firstYear);
         break;
       default:
-        filteredArtists.sort((a, b) => a.name.localeCompare(b.name));
+        filteredArtists.sort((a, b) => sortKey(a.name).localeCompare(sortKey(b.name)));
     }
     currentPage = 1;
     renderArtists();
   }
+
+  // Ignore leading punctuation and "The" when sorting by name
+  const sortKey = (n: string) => n.replace(/^[^a-z0-9]+/i, '').replace(/^the\s+/i, '').toLowerCase();
 
   function escapeHtml(text: string): string {
     const div = document.createElement('div');

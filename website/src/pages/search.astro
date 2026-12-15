@@ -1,0 +1,53 @@
+---
+import Layout from '../layouts/Layout.astro';
+---
+
+<Layout title="Search" description="Search 20 years of Velour shows and artists.">
+  <section class="container mx-auto px-4 py-8 md:py-12">
+    <div class="max-w-3xl mx-auto">
+      <h1 class="text-3xl md:text-4xl font-bold text-white mb-2">Search the archive</h1>
+      <p class="text-gray-400 text-sm mb-6">Artists and shows, 2006 to today. Try a band name or a year.</p>
+      <div id="search"></div>
+      <noscript><p class="text-gray-400">Search needs JavaScript.</p></noscript>
+    </div>
+  </section>
+
+  <!-- Pagefind builds its index into /pagefind after `astro build` (see package.json postbuild) -->
+  <link href="/pagefind/pagefind-ui.css" rel="stylesheet" />
+  <script is:inline src="/pagefind/pagefind-ui.js"></script>
+  <script is:inline>
+    window.addEventListener('DOMContentLoaded', () => {
+      if (typeof PagefindUI === 'undefined') {
+        document.getElementById('search').innerHTML =
+          '<p class="text-gray-500">Search works on the built site (npm run build, then npm run preview).</p>';
+        return;
+      }
+      const q = new URLSearchParams(location.search).get('q') || '';
+      const ui = new PagefindUI({
+        element: '#search',
+        showSubResults: false,
+        showImages: false,
+        resetStyles: false,
+        pageSize: 10,
+        translations: { placeholder: 'Search artists and shows' },
+      });
+      if (q) ui.triggerSearch(q);
+    });
+  </script>
+</Layout>
+
+<style is:global>
+  #search {
+    --pagefind-ui-scale: 0.9;
+    --pagefind-ui-primary: #F20505;
+    --pagefind-ui-text: #e5e7eb;
+    --pagefind-ui-background: #111827;
+    --pagefind-ui-border: #374151;
+    --pagefind-ui-tag: #1f2937;
+    --pagefind-ui-border-width: 1px;
+    --pagefind-ui-border-radius: 8px;
+    --pagefind-ui-font: 'IBM Plex Mono', monospace;
+  }
+  #search .pagefind-ui__result-link { color: #F0F0F0; }
+  #search .pagefind-ui__result-excerpt { color: #9ca3af; }
+</style>

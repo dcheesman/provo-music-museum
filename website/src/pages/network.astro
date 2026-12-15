@@ -1,715 +1,493 @@
 ---
 import Layout from '../layouts/Layout.astro';
+
+const years = Array.from({ length: 21 }, (_, i) => 2006 + i);
 ---
 
 <Layout title="Velour Timeline">
-  <section class="px-4 py-8">
-    <div class="container mx-auto mb-6">
-      <h1 class="text-4xl font-bold text-white mb-4">Velour Timeline & Connections</h1>
-      <p class="text-gray-400 mb-6 max-w-2xl">
-        20 years of shows at Velour Live Music Gallery (2006-2026).
-        Artists positioned by their first show. Circle size represents connection count. Click an artist to see who they've played with.
+  <section class="pt-6 md:pt-8 pb-8">
+    <div class="container mx-auto px-4 mb-4">
+      <h1 class="text-3xl md:text-4xl font-bold text-white mb-3">Velour Timeline &amp; Connections</h1>
+      <p class="text-gray-400 text-sm md:text-base mb-4 max-w-2xl">
+        Every artist who played Velour (2006–2026), placed by their first show.
+        Bigger circles played with more people. Tap an artist to see who they played with.
       </p>
 
-      <!-- Controls -->
-      <div class="flex flex-wrap gap-4">
+      <div class="relative max-w-md">
         <input
-          type="text"
+          type="search"
           id="timeline-search"
-          placeholder="Search for an artist..."
-          class="search-input max-w-md"
+          placeholder="Find an artist..."
+          autocomplete="off"
+          class="search-input w-full"
         />
-        <button id="scroll-to-start" class="bg-gray-800 hover:bg-gray-700 px-4 py-2 rounded-lg">
-          Scroll to 2006
-        </button>
-        <button id="scroll-to-end" class="bg-gray-800 hover:bg-gray-700 px-4 py-2 rounded-lg">
-          Scroll to 2026
-        </button>
+        <ul id="search-results" class="hidden absolute left-0 right-0 top-full mt-1 z-40 bg-gray-900 border border-gray-700 rounded-lg overflow-hidden shadow-xl"></ul>
       </div>
     </div>
 
-    <!-- Timeline Container - Horizontal Scroll -->
-    <div id="timeline-container" class="timeline-container relative w-full overflow-x-auto overflow-y-visible" style="background-color: #1a1a1a; height: 800px;">
-      <div id="timeline-loading" class="absolute inset-0 flex items-center justify-center">
-        <span class="text-gray-400">Loading timeline visualization...</span>
+    <!-- Year jump bar: sticky under the header -->
+    <nav id="year-bar" class="sticky top-14 z-30 bg-[#0a0a0a]/95 backdrop-blur-sm border-y border-gray-800 mb-4" aria-label="Jump to year">
+      <div class="container mx-auto px-4 py-2 flex gap-1.5 overflow-x-auto no-scrollbar">
+        {years.map((y) => (
+          <button class="year-chip" data-year={y}>{y}</button>
+        ))}
       </div>
-      <svg id="timeline-svg" style="display: none;"></svg>
-      <!-- Tooltip -->
-      <div id="tooltip" class="absolute hidden bg-gray-900 text-white px-4 py-3 rounded-lg text-sm pointer-events-none shadow-lg border border-gray-700 z-50" style="max-width: 600px; min-width: 400px;">
-        <div id="tooltip-name" class="font-bold mb-2"></div>
+    </nav>
+
+    <div id="timeline-container" class="timeline-container relative">
+      <div id="timeline-loading" class="flex items-center justify-center py-32">
+        <span class="text-gray-400">Loading timeline...</span>
+      </div>
+      <svg id="timeline-svg" class="hidden" role="img" aria-label="Beeswarm timeline of Velour artists by first show"></svg>
+      <div id="tooltip" class="hidden absolute pointer-events-none z-40 bg-gray-900 text-white px-3 py-2 rounded-lg text-sm shadow-lg border border-gray-700 max-w-xs">
+        <div id="tooltip-name" class="font-bold mb-1"></div>
         <div id="tooltip-stats" class="text-gray-400 text-xs"></div>
       </div>
     </div>
 
-    <!-- Legend -->
-    <div class="container mx-auto mt-6">
-      <div class="flex flex-wrap gap-6 text-sm text-gray-400">
-        <div class="flex items-center gap-2">
-          <div class="w-4 h-4 rounded-full bg-[#BF0404]"></div>
-          <span>High connection count</span>
-        </div>
-        <div class="flex items-center gap-2">
-          <div class="w-4 h-4 rounded-full bg-[#F20505]"></div>
-          <span>Medium connection count</span>
-        </div>
-        <div class="flex items-center gap-2">
-          <div class="w-4 h-4 rounded-full bg-[#F87171]"></div>
-          <span>Lower connection count</span>
-        </div>
-        <div class="flex items-center gap-2">
-          <div class="w-3 h-2 bg-[#3B82F6] rounded-sm"></div>
-          <span>Show marker (click for details)</span>
-        </div>
+    <div class="container mx-auto px-4 mt-6">
+      <div class="flex flex-wrap gap-x-6 gap-y-2 text-xs md:text-sm text-gray-400">
+        <div class="flex items-center gap-2"><span class="w-3 h-3 rounded-full bg-[#BF0404]"></span>Played with many artists</div>
+        <div class="flex items-center gap-2"><span class="w-3 h-3 rounded-full bg-[#F87171]"></span>Played with a few</div>
+        <div class="flex items-center gap-2"><span class="w-3 h-1.5 bg-[#3B82F6] rounded-sm"></span>Shows by the selected artist</div>
       </div>
     </div>
   </section>
 
-  <!-- Artist Details Panel -->
-  <div id="artist-panel" class="fixed right-0 top-0 h-full w-80 bg-gray-900 border-l border-gray-800 p-6 transform translate-x-full transition-transform z-50 overflow-y-auto">
-    <button id="close-panel" class="absolute top-4 right-4 text-gray-500 hover:text-white">
-      <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
-      </svg>
-    </button>
-    <h2 id="panel-artist-name" class="text-2xl font-bold text-white mb-4"></h2>
-    <div id="panel-stats" class="space-y-2 text-gray-400 mb-6"></div>
-    <a id="panel-artist-link" href="#" class="inline-block bg-[#BF0404] hover:bg-[#F20505] text-white font-bold px-4 py-2 rounded-lg transition-colors mb-6">
-      View Full Profile →
-    </a>
-    <h3 class="font-bold text-white mb-2">Connections</h3>
-    <ul id="panel-connections" class="space-y-1 text-gray-400 max-h-96 overflow-y-auto"></ul>
-  </div>
+  <!-- Artist panel: bottom sheet on phones, side panel on desktop -->
+  <aside id="artist-panel" class="artist-panel bg-gray-900 border-gray-800 z-50 flex flex-col" aria-hidden="true">
+    <div class="md:hidden flex justify-center pt-2"><span class="w-10 h-1 rounded-full bg-gray-700"></span></div>
+    <div class="flex items-start justify-between gap-4 px-5 pt-3 md:pt-6">
+      <h2 id="panel-artist-name" class="text-xl md:text-2xl font-bold text-white"></h2>
+      <button id="close-panel" class="text-gray-500 hover:text-white p-1 -m-1 shrink-0" aria-label="Close">
+        <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" /></svg>
+      </button>
+    </div>
+    <div id="panel-body" class="overflow-y-auto px-5 pb-6 pt-3">
+      <div id="panel-stats" class="grid grid-cols-2 gap-2 text-sm text-gray-400 mb-4"></div>
+      <a id="panel-artist-link" href="#" class="inline-block bg-[#BF0404] hover:bg-[#F20505] text-white font-bold px-4 py-2 rounded-lg transition-colors mb-5">
+        Full profile →
+      </a>
+      <h3 class="font-bold text-white mb-2">Played with</h3>
+      <ul id="panel-connections" class="space-y-0.5 text-gray-300 text-sm mb-5"></ul>
+      <h3 class="font-bold text-white mb-2">Shows</h3>
+      <ul id="panel-shows" class="space-y-0.5 text-sm"></ul>
+    </div>
+  </aside>
 </Layout>
 
+<style>
+  .year-chip {
+    flex-shrink: 0;
+    font-size: 0.75rem;
+    padding: 0.3rem 0.6rem;
+    border-radius: 9999px;
+    background: #1f2937;
+    color: #d1d5db;
+  }
+  .year-chip:hover { background: #BF0404; color: #fff; }
+  .no-scrollbar { scrollbar-width: none; }
+  .no-scrollbar::-webkit-scrollbar { display: none; }
+
+  .timeline-container { background: #141414; }
+  #timeline-svg { touch-action: manipulation; -webkit-tap-highlight-color: transparent; display: block; }
+  #timeline-svg.hidden { display: none; }
+
+  /* Phone: full-width bottom sheet */
+  .artist-panel {
+    position: fixed; left: 0; right: 0; bottom: 0;
+    max-height: 62vh;
+    border-top-width: 1px;
+    border-radius: 1rem 1rem 0 0;
+    transform: translateY(105%);
+    transition: transform 0.25s ease;
+    box-shadow: 0 -10px 30px rgba(0,0,0,0.5);
+  }
+  .artist-panel[data-open] { transform: none; }
+
+  /* Desktop: horizontal scroller and side panel */
+  @media (min-width: 768px) {
+    .timeline-container { overflow-x: auto; overflow-y: hidden; }
+    .artist-panel {
+      left: auto; top: 0; width: 22rem; max-height: none;
+      border-top-width: 0; border-left-width: 1px; border-radius: 0;
+      transform: translateX(105%);
+    }
+    .artist-panel[data-open] { transform: none; }
+  }
+</style>
+
 <script>
-  import * as d3 from 'd3';
+  import { select, pointer, Delaunay, scaleSequential, interpolateRgb, max } from 'd3';
 
-  interface TimelineNode {
-    id: string;
-    name: string;
-    showCount: number;
-    connectionCount: number;
-    firstShowDate: string;
-    x?: number;
-    y?: number;
-    fy?: number | null;
+  type Pos = [number, number, number];
+  interface TimeLayout { length: number; cross: number; pos: Pos[] }
+  interface Timeline {
+    start: string; end: string;
+    nodes: [string, number, number, string][]; // name, showCount, connectionCount, firstShowDate
+    desktop: TimeLayout; mobile: TimeLayout;
+    links: [number, number, number][];
+  }
+  interface Details { ids: string[]; shows: [string, string, number[]][] }
+
+  const SVG_NS = 'http://www.w3.org/2000/svg';
+  const isMobile = window.matchMedia('(max-width: 767px)').matches;
+  const canHover = window.matchMedia('(hover: hover)').matches;
+
+  // Desktop: horizontal time axis with margins. Phone: vertical, with a left gutter for years.
+  const M = isMobile ? { top: 20, bottom: 30, left: 0 } : { top: 30, bottom: 60, left: 40 };
+  const GUTTER = 44;
+  const HEADER = 56;
+
+  let data: Timeline;
+  let details: Details | null = null;
+  let layout: TimeLayout;
+  let startMs = 0, spanMs = 1;
+  let points: [number, number][] = [];
+  let delaunay: Delaunay<[number, number]>;
+  let adjacency = new Map<number, [number, number][]>();
+  let showsByArtist = new Map<number, number[]>();
+  let circles: SVGCircleElement[] = [];
+  let selected: number | null = null;
+  let overlay: SVGGElement;
+
+  const $ = (id: string) => document.getElementById(id)!;
+  const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
+  const baseStroke = isMobile ? '1' : '1.5';
+
+  // Date -> position along the time axis (SVG units, before margins)
+  const tpos = (date: string) => ((new Date(date).getTime() - startMs) / spanMs) * layout.length;
+  const xy = (i: number) => points[i];
+
+  function buildPoints() {
+    points = layout.pos.map(([x, y]) => (isMobile ? [x + GUTTER / 2, y + M.top] : [x + M.left, y + M.top]) as [number, number]);
+    delaunay = Delaunay.from(points);
   }
 
-  interface TimelineLink {
-    source: string | TimelineNode;
-    target: string | TimelineNode;
-    weight: number;
-  }
+  function render() {
+    const svgEl = $('timeline-svg') as unknown as SVGSVGElement;
+    const svg = select(svgEl);
+    $('timeline-loading').remove();
+    svgEl.classList.remove('hidden');
 
-  interface NetworkData {
-    nodes: TimelineNode[];
-    links: TimelineLink[];
-  }
+    const maxConn = max(data.nodes, (n) => n[2]) || 50;
+    const color = scaleSequential((t: number) => interpolateRgb('#F87171', '#BF0404')(t)).domain([0, maxConn * 0.5]).clamp(true);
 
-  interface Show {
-    id: string;
-    date: string;
-    title: string;
-    genre?: string;
-    eventType: string;
-    artists: Array<{id: string; name: string; isHeadliner: boolean}>;
-    soldOut: boolean;
-    ticketPrice?: string;
-  }
+    let width: number, height: number;
+    if (isMobile) {
+      width = layout.cross + GUTTER;
+      height = layout.length + M.top + M.bottom;
+      svg.attr('viewBox', `0 0 ${width} ${height}`).attr('width', '100%').attr('preserveAspectRatio', 'xMidYMin meet');
+    } else {
+      width = layout.length + M.left * 2;
+      height = layout.cross + M.top + M.bottom;
+      svg.attr('width', width).attr('height', height);
+    }
 
-  let simulation: d3.Simulation<TimelineNode, TimelineLink>;
-  let svg: d3.Selection<SVGSVGElement, unknown, HTMLElement, any>;
-  let networkData: NetworkData;
-  let showsData: Show[] = [];
-  let currentZoom = 1;
-  let labelsGroup: d3.Selection<SVGGElement, unknown, HTMLElement, any>;
-  let linksGroup: d3.Selection<SVGGElement, unknown, HTMLElement, any>;
-  let showMarkersGroup: d3.Selection<SVGGElement, unknown, HTMLElement, any>;
-  let nodesSelection: d3.Selection<SVGCircleElement, TimelineNode, SVGGElement, unknown>;
-  let selectedNode: TimelineNode | null = null;
-  let xScale: d3.ScaleTime<number, number>;
-  let margin: {top: number; right: number; bottom: number; left: number};
-
-  async function loadNetworkData(): Promise<NetworkData | null> {
-    try {
-      const response = await fetch('/data/network.json');
-      if (response.ok) {
-        return await response.json();
+    // Year grid and labels
+    const grid = svg.append('g');
+    for (let y = 2006; y <= 2026; y++) {
+      const p = tpos(`${y}-01-01`);
+      if (isMobile) {
+        grid.append('line').attr('x1', 0).attr('x2', width).attr('y1', p + M.top).attr('y2', p + M.top)
+          .attr('stroke', '#2a2a2a').attr('stroke-width', 0.75);
+        grid.append('text').attr('x', 4).attr('y', p + M.top + 12).text(y)
+          .attr('fill', '#888').attr('font-size', 10).attr('font-family', 'IBM Plex Mono, monospace');
+      } else {
+        grid.append('line').attr('x1', p + M.left).attr('x2', p + M.left).attr('y1', M.top).attr('y2', height - M.bottom)
+          .attr('stroke', '#2a2a2a').attr('stroke-dasharray', '2,3');
+        grid.append('text').attr('x', p + M.left + 4).attr('y', height - M.bottom + 40).text(y)
+          .attr('fill', '#888').attr('font-size', 12).attr('font-family', 'IBM Plex Mono, monospace');
       }
-    } catch (e) {
-      console.error('Failed to load network data:', e);
     }
-    return null;
+
+    overlay = svg.append('g').node()!;
+
+    // Nodes: positions were computed at build time, so this is one quick draw
+    const g = svg.append('g').node()!;
+    const frag = document.createDocumentFragment();
+    circles = data.nodes.map((n, i) => {
+      const c = document.createElementNS(SVG_NS, 'circle');
+      const [x, y] = xy(i);
+      c.setAttribute('cx', String(x));
+      c.setAttribute('cy', String(y));
+      c.setAttribute('r', String(layout.pos[i][2]));
+      c.setAttribute('fill', color(n[2]));
+      c.setAttribute('stroke', '#141414');
+      c.setAttribute('stroke-width', baseStroke);
+      frag.appendChild(c);
+      return c;
+    });
+    g.appendChild(frag);
+
+    // One handler for the whole chart: the nearest artist wins, so small circles are easy to tap
+    svg.on('click', (event) => {
+      const i = nearest(event, isMobile ? 16 : 8);
+      if (i === null) clearSelection();
+      else selectArtist(i, false);
+    });
+
+    if (canHover) {
+      svg.on('mousemove', (event) => {
+        const i = nearest(event, 4);
+        if (i === null) { hideTooltip(); svgEl.style.cursor = 'default'; return; }
+        svgEl.style.cursor = 'pointer';
+        const n = data.nodes[i];
+        showTooltip(event, n[0], `First show ${n[3]} · ${n[1]} shows · played with ${n[2]}`);
+      });
+      svg.on('mouseleave', hideTooltip);
+    }
   }
 
-  async function loadShowsData(): Promise<Show[] | null> {
-    try {
-      const response = await fetch('/data/shows.json');
-      if (response.ok) {
-        return await response.json();
+  function nearest(event: MouseEvent, slop: number): number | null {
+    const [mx, my] = pointer(event, $('timeline-svg'));
+    const i = delaunay.find(mx, my);
+    if (i < 0) return null;
+    const [x, y] = xy(i);
+    return Math.hypot(mx - x, my - y) <= layout.pos[i][2] + slop ? i : null;
+  }
+
+  function buildAdjacency() {
+    for (const [a, b, w] of data.links) {
+      if (!adjacency.has(a)) adjacency.set(a, []);
+      if (!adjacency.has(b)) adjacency.set(b, []);
+      adjacency.get(a)!.push([b, w]);
+      adjacency.get(b)!.push([a, w]);
+    }
+  }
+
+  function buildShowsIndex() {
+    showsByArtist = new Map();
+    details!.shows.forEach(([, , artists], si) => {
+      for (const a of artists) {
+        if (!showsByArtist.has(a)) showsByArtist.set(a, []);
+        showsByArtist.get(a)!.push(si);
       }
-    } catch (e) {
-      console.error('Failed to load shows data:', e);
-    }
-    return null;
+    });
+    const shows = details!.shows;
+    showsByArtist.forEach((list) => list.sort((a, b) => shows[a][0].localeCompare(shows[b][0])));
   }
 
-  function initTimeline(data: NetworkData) {
-    const container = document.getElementById('timeline-container');
-    const loading = document.getElementById('timeline-loading');
-    const svgElement = document.getElementById('timeline-svg') as SVGSVGElement;
-
-    if (!container || !svgElement) return;
-
-    loading?.remove();
-    svgElement.style.display = 'block';
-
-    // Make the SVG much wider for horizontal scrolling (8x viewport width)
-    const viewportWidth = container.clientWidth;
-    const width = viewportWidth * 8;
-    const height = 800;
-    margin = { top: 40, right: 40, bottom: 60, left: 40 };
-    const innerWidth = width - margin.left - margin.right;
-    const innerHeight = height - margin.top - margin.bottom;
-
-    // Clear existing
-    svgElement.innerHTML = '';
-
-    svg = d3.select(svgElement)
-      .attr('width', width)
-      .attr('height', height);
-
-    // Filter nodes to only those with a valid first show date between 2006-2026
-    const validNodes = data.nodes.filter(n => {
-      if (!n.firstShowDate) return false;
-      const year = parseInt(n.firstShowDate.substring(0, 4));
-      return year >= 2006 && year <= 2026;
-    });
-
-    // Create time scale for x-axis (2006 to 2026)
-    const minDate = new Date('2006-01-01');
-    const maxDate = new Date('2026-12-31');
-
-    xScale = d3.scaleTime()
-      .domain([minDate, maxDate])
-      .range([margin.left, width - margin.right]);
-
-    // Set initial x positions based on first show date
-    validNodes.forEach(node => {
-      node.x = xScale(new Date(node.firstShowDate));
-      node.y = innerHeight / 2 + margin.top; // Start in middle
-    });
-
-    // No zoom - just use horizontal scrollbar
-    const g = svg.append('g');
-
-    // Scale for node size based on connection count
-    const sizeScale = d3.scaleSqrt()
-      .domain([1, d3.max(validNodes, d => d.connectionCount) || 50])
-      .range([4, 25]);
-
-    // Color scale based on connection count
-    const colorScale = d3.scaleSequential()
-      .domain([0, d3.max(validNodes, d => d.connectionCount) || 50])
-      .interpolator(t => d3.interpolateRgb('#F87171', '#BF0404')(t));
-
-    // Create simulation with collision detection on Y-axis only
-    // X positions are locked to the timeline date
-    simulation = d3.forceSimulation(validNodes)
-      .force('x', d3.forceX<TimelineNode>(d => xScale(new Date(d.firstShowDate))).strength(1))
-      .force('y', d3.forceY<TimelineNode>().y(innerHeight / 2 + margin.top).strength(0.02))
-      .force('collision', d3.forceCollide<TimelineNode>().radius(d => sizeScale(d.connectionCount) + 2).iterations(3))
-      .alphaDecay(0.01);
-
-    // Draw timeline axis
-    const xAxis = d3.axisBottom(xScale)
-      .ticks(d3.timeYear.every(2))
-      .tickFormat(d => d3.timeFormat('%Y')(d as Date));
-
-    g.append('g')
-      .attr('class', 'x-axis')
-      .attr('transform', `translate(0, ${height - margin.bottom})`)
-      .call(xAxis)
-      .attr('color', '#666')
-      .selectAll('text')
-      .attr('fill', '#999');
-
-    // Add grid lines for years
-    g.append('g')
-      .attr('class', 'grid')
-      .selectAll('line')
-      .data(d3.timeYear.range(minDate, maxDate, 1))
-      .join('line')
-      .attr('x1', d => xScale(d))
-      .attr('x2', d => xScale(d))
-      .attr('y1', margin.top)
-      .attr('y2', height - margin.bottom)
-      .attr('stroke', '#333')
-      .attr('stroke-width', 0.5)
-      .attr('stroke-dasharray', '2,2');
-
-    // Create empty links group
-    linksGroup = g.append('g').attr('class', 'links');
-
-    // Create show markers group (below nodes)
-    showMarkersGroup = g.append('g').attr('class', 'show-markers');
-
-    // Draw nodes
-    nodesSelection = g.append('g')
-      .selectAll('circle')
-      .data(validNodes)
-      .join('circle')
-      .attr('r', d => sizeScale(d.connectionCount))
-      .attr('fill', d => colorScale(d.connectionCount))
-      .attr('stroke', '#1a1a1a')
-      .attr('stroke-width', 2)
-      .attr('class', 'artist-node')
-      .attr('cursor', 'pointer')
-      .call(d3.drag<SVGCircleElement, TimelineNode>()
-        .on('start', dragstarted)
-        .on('drag', dragged)
-        .on('end', dragended))
-      .on('click', (event, d) => {
-        event.stopPropagation();
-        selectNode(d);
-      })
-      .on('mouseover', function(event, d) {
-        d3.select(this).attr('stroke', '#F0F0F0').attr('stroke-width', 3);
-        showTooltip(event, d);
-      })
-      .on('mousemove', function(event, d) {
-        moveTooltip(event);
-      })
-      .on('mouseout', function(event, d) {
-        // Keep white stroke if this is the selected node
-        if (selectedNode?.id === d.id) {
-          d3.select(this).attr('stroke', '#F0F0F0').attr('stroke-width', 3);
-        } else {
-          d3.select(this).attr('stroke', '#1a1a1a').attr('stroke-width', 2);
-        }
-        hideTooltip();
-      });
-
-    // Labels removed for performance and clarity
-    labelsGroup = g.append('g').attr('class', 'labels');
-
-    // Update positions on tick (only Y changes, X is fixed by date)
-    simulation.on('tick', () => {
-      // Update link positions if any are drawn
-      linksGroup.selectAll('line')
-        .attr('x1', (d: any) => d.source.x)
-        .attr('y1', (d: any) => d.source.y)
-        .attr('x2', (d: any) => d.target.x)
-        .attr('y2', (d: any) => d.target.y);
-
-      nodesSelection
-        .attr('cx', d => d.x!)
-        .attr('cy', d => d.y!);
-    });
-
-    networkData = { nodes: validNodes, links: data.links };
-
-    // Click on background to deselect
-    svg.on('click', () => {
-      clearSelection();
-    });
+  function line(x1: number, y1: number, x2: number, y2: number, stroke: string, opacity: number, width: number) {
+    const l = document.createElementNS(SVG_NS, 'line');
+    l.setAttribute('x1', String(x1)); l.setAttribute('y1', String(y1));
+    l.setAttribute('x2', String(x2)); l.setAttribute('y2', String(y2));
+    l.setAttribute('stroke', stroke); l.setAttribute('stroke-opacity', String(opacity));
+    l.setAttribute('stroke-width', String(width));
+    overlay.appendChild(l);
   }
 
-  function selectNode(artist: TimelineNode) {
-    // If clicking same node, deselect
-    if (selectedNode?.id === artist.id) {
-      clearSelection();
-      return;
+  function drawSelection(i: number) {
+    overlay.replaceChildren();
+    const [sx, sy] = xy(i);
+    const connected = new Set<number>([i]);
+    for (const [j, w] of adjacency.get(i) || []) {
+      connected.add(j);
+      const [x, y] = xy(j);
+      line(sx, sy, x, y, '#BF0404', 0.45, Math.max(0.75, Math.sqrt(w) * (isMobile ? 0.6 : 1)));
     }
 
-    selectedNode = artist;
+    // The selected artist's shows, marked along the time axis
+    const shows = details ? (showsByArtist.get(i) || []).map((si) => details!.shows[si]) : [];
+    if (shows.length) {
+      const first = tpos(shows[0][0]), last = tpos(shows[shows.length - 1][0]);
+      if (isMobile) {
+        line(GUTTER - 6, first + M.top, GUTTER - 6, last + M.top, '#3B82F6', 0.8, 3);
+        for (const [date] of shows) { const p = tpos(date) + M.top; line(GUTTER - 12, p, GUTTER, p, '#60A5FA', 1, 2); }
+      } else {
+        const base = layout.cross + M.top + 14;
+        line(first + M.left, base, last + M.left, base, '#3B82F6', 0.8, 4);
+        for (const [date] of shows) { const p = tpos(date) + M.left; line(p, base - 7, p, base + 7, '#60A5FA', 1, 3); }
+      }
+    }
 
-    // Helper to get ID from source/target
-    const getId = (node: any) => typeof node === 'string' ? node : node.id;
-
-    // Find all connections for this artist
-    const artistLinks = networkData.links.filter((l: any) =>
-      getId(l.source) === artist.id || getId(l.target) === artist.id
-    );
-
-    // Get connected node IDs
-    const connectedIds = new Set<string>();
-    connectedIds.add(artist.id);
-    artistLinks.forEach((l: any) => {
-      connectedIds.add(getId(l.source));
-      connectedIds.add(getId(l.target));
+    circles.forEach((c, k) => {
+      c.style.opacity = connected.has(k) ? '1' : '0.15';
+      c.setAttribute('stroke', k === i ? '#F0F0F0' : '#141414');
+      c.setAttribute('stroke-width', k === i ? '2.5' : baseStroke);
     });
-
-    // Build a map of node positions
-    const nodeMap = new Map<string, TimelineNode>();
-    nodesSelection.data().forEach((n: TimelineNode) => nodeMap.set(n.id, n));
-
-    // Draw links for selected node
-    linksGroup.selectAll('line').remove();
-    linksGroup.selectAll('line')
-      .data(artistLinks)
-      .join('line')
-      .attr('stroke', '#BF0404')
-      .attr('stroke-opacity', 0.4)
-      .attr('stroke-width', (d: any) => Math.max(1, Math.sqrt(d.weight)))
-      .attr('x1', (d: any) => nodeMap.get(getId(d.source))?.x || 0)
-      .attr('y1', (d: any) => nodeMap.get(getId(d.source))?.y || 0)
-      .attr('x2', (d: any) => nodeMap.get(getId(d.target))?.x || 0)
-      .attr('y2', (d: any) => nodeMap.get(getId(d.target))?.y || 0);
-
-    // Draw time active rectangle on date axis FIRST (behind)
-    drawTimeActiveBar(artist);
-
-    // Draw show markers SECOND (on top)
-    drawShowMarkers(artist);
-
-    // Dim non-connected nodes
-    nodesSelection
-      .attr('opacity', (d: TimelineNode) => connectedIds.has(d.id) ? 1 : 0.2)
-      .attr('stroke', (d: TimelineNode) => d.id === artist.id ? '#F0F0F0' : '#1a1a1a')
-      .attr('stroke-width', (d: TimelineNode) => d.id === artist.id ? 3 : 2);
-
-    // Show artist panel
-    showArtistPanel(artist);
+    circles[i].parentNode!.appendChild(circles[i]); // keep it on top
   }
 
-  function drawTimeActiveBar(artist: TimelineNode) {
-    // Clear any existing time active line first
-    showMarkersGroup.selectAll('.time-active-line').remove();
-
-    // Find all shows for this artist to determine active period
-    const artistShows = showsData.filter(show =>
-      show.artists.some(a => a.id === artist.id)
-    );
-
-    if (artistShows.length === 0) return;
-
-    // Get first and last show dates
-    const dates = artistShows.map(s => new Date(s.date)).sort((a, b) => a.getTime() - b.getTime());
-    const firstDate = dates[0];
-    const lastDate = dates[dates.length - 1];
-
-    const height = 800; // Fixed height we set
-    const yPosition = height - margin.bottom + 16; // Position for the line
-
-    const startX = xScale(firstDate);
-    const endX = xScale(lastDate);
-
-    // Draw the time active line - use insert to place it at the beginning (behind markers)
-    showMarkersGroup.insert('line', ':first-child')
-      .attr('x1', startX)
-      .attr('y1', yPosition)
-      .attr('x2', endX)
-      .attr('y2', yPosition)
-      .attr('stroke', '#3B82F6')
-      .attr('stroke-width', 4)
-      .attr('stroke-opacity', 0.8)
-      .attr('class', 'time-active-line');
-  }
-
-  function drawShowMarkers(artist: TimelineNode) {
-    // Find all shows for this artist
-    const artistShows = showsData.filter(show =>
-      show.artists.some(a => a.id === artist.id)
-    );
-
-    // Clear existing markers and lines (except the time active line which was drawn first)
-    showMarkersGroup.selectAll('.show-connection-line').remove();
-    showMarkersGroup.selectAll('rect').remove();
-
-    // Draw rectangles at the bottom on top of the time active line
-    const markerHeight = 12;
-    const markerWidth = 4;
-    const height = 800; // Fixed height
-    const yPosition = height - margin.bottom + 10; // Position for the markers
-
-    // Build a map of node positions for drawing connection lines
-    const nodeMap = new Map<string, TimelineNode>();
-    nodesSelection.data().forEach((n: TimelineNode) => nodeMap.set(n.id, n));
-
-    // First, draw connection lines from show markers (at bottom) to other artists
-    artistShows.forEach((show: Show) => {
-      const showX = xScale(new Date(show.date));
-      const showY = yPosition + markerHeight / 2; // Middle of the marker at bottom
-
-      // Find other artists in this show
-      show.artists.forEach(showArtist => {
-        if (showArtist.id !== artist.id) {
-          const otherNode = nodeMap.get(showArtist.id);
-          if (otherNode && otherNode.x !== undefined && otherNode.y !== undefined) {
-            // Draw line from show marker (at bottom) to other artist
-            showMarkersGroup.append('line')
-              .attr('x1', showX)
-              .attr('y1', showY)
-              .attr('x2', otherNode.x)
-              .attr('y2', otherNode.y)
-              .attr('stroke', '#3B82F6')
-              .attr('stroke-opacity', 0.15)
-              .attr('stroke-width', 1)
-              .attr('class', 'show-connection-line');
-          }
-        }
-      });
-    });
-
-    // Then draw show markers on top
-    showMarkersGroup.selectAll('rect')
-      .data(artistShows)
-      .join('rect')
-      .attr('x', (d: Show) => xScale(new Date(d.date)) - markerWidth / 2)
-      .attr('y', yPosition)
-      .attr('width', markerWidth)
-      .attr('height', markerHeight)
-      .attr('fill', '#3B82F6')
-      .attr('opacity', 0.8)
-      .attr('rx', 1)
-      .style('cursor', 'pointer')
-      .on('click', function(event, d: Show) {
-        event.stopPropagation();
-        window.location.href = `/shows/${encodeURIComponent(d.id)}`;
-      })
-      .on('mouseover', function(event, d: Show) {
-        d3.select(this).attr('opacity', 1).attr('fill', '#60A5FA');
-        showShowTooltip(event, d);
-      })
-      .on('mousemove', function(event, d: Show) {
-        showShowTooltip(event, d); // Update position on move
-      })
-      .on('mouseout', function() {
-        d3.select(this).attr('opacity', 0.8).attr('fill', '#3B82F6');
-        hideTooltip();
-      });
-  }
-
-  function showShowTooltip(event: MouseEvent, show: Show) {
-    const tooltip = document.getElementById('tooltip');
-    const nameEl = document.getElementById('tooltip-name');
-    const statsEl = document.getElementById('tooltip-stats');
-    const container = document.getElementById('timeline-container');
-    if (!tooltip || !nameEl || !statsEl || !container) return;
-
-    const artistNames = show.artists.map(a => a.name).join(', ');
-    nameEl.textContent = show.title;
-
-    // Build additional info in a more compact horizontal layout
-    const additionalInfo = [];
-    if (show.genre) additionalInfo.push(`Genre: ${show.genre}`);
-    if (show.ticketPrice) additionalInfo.push(`Price: ${show.ticketPrice}`);
-    if (show.soldOut) additionalInfo.push('<span class="text-red-400">SOLD OUT</span>');
-
-    statsEl.innerHTML = `
-      <div class="flex flex-wrap gap-x-4 gap-y-1 mb-1">
-        <div>${show.date}</div>
-        ${additionalInfo.length > 0 ? `<div>${additionalInfo.join(' • ')}</div>` : ''}
-      </div>
-      <div class="mb-1">${artistNames}</div>
-      <div class="text-[#3B82F6] text-xs">Click for details →</div>
-    `;
-
-    // Make visible first so offsetHeight is calculated
-    tooltip.classList.remove('hidden');
-
-    // Position tooltip well ABOVE the mouse cursor to prevent bottom cutoff
-    const rect = container.getBoundingClientRect();
-    const x = event.clientX - rect.left + container.scrollLeft + 15;
-    // Position it above the mouse by tooltip height + 20px margin
-    const y = event.clientY - rect.top - tooltip.offsetHeight - 20;
-    tooltip.style.left = `${x}px`;
-    tooltip.style.top = `${y}px`;
+  function selectArtist(i: number, scroll: boolean) {
+    if (selected === i && !scroll) { clearSelection(); return; }
+    selected = i;
+    hideTooltip();
+    drawSelection(i);
+    showPanel(i);
+    if (scroll) scrollToNode(i);
   }
 
   function clearSelection() {
-    selectedNode = null;
-
-    // Remove all links
-    linksGroup.selectAll('line').remove();
-
-    // Remove show markers and time active bar
-    showMarkersGroup.selectAll('*').remove();
-
-    // Reset node appearance
-    nodesSelection
-      .attr('opacity', 1)
-      .attr('stroke', '#1a1a1a')
-      .attr('stroke-width', 2);
-
-    // Hide panel
-    hideArtistPanel();
+    selected = null;
+    overlay?.replaceChildren();
+    circles.forEach((c) => {
+      c.style.opacity = '1';
+      c.setAttribute('stroke', '#141414');
+      c.setAttribute('stroke-width', baseStroke);
+    });
+    const panel = $('artist-panel');
+    panel.removeAttribute('data-open');
+    panel.setAttribute('aria-hidden', 'true');
   }
 
-  function showTooltip(event: MouseEvent, d: TimelineNode) {
-    const tooltip = document.getElementById('tooltip');
-    const nameEl = document.getElementById('tooltip-name');
-    const statsEl = document.getElementById('tooltip-stats');
-    if (!tooltip || !nameEl || !statsEl) return;
+  function showPanel(i: number) {
+    const [name, showCount, , firstDate] = data.nodes[i];
+    const conns = (adjacency.get(i) || []).slice().sort((a, b) => b[1] - a[1]);
+    const showIdx = details ? showsByArtist.get(i) || [] : [];
+    const lastDate = showIdx.length ? details!.shows[showIdx[showIdx.length - 1]][0] : '…';
 
-    nameEl.textContent = d.name;
-    statsEl.textContent = `First show: ${d.firstShowDate} • ${d.showCount} shows • ${d.connectionCount} connections`;
-    tooltip.classList.remove('hidden');
-    moveTooltip(event);
+    $('panel-artist-name').textContent = name;
+    $('panel-stats').innerHTML = ([[showCount, 'shows'], [conns.length, 'played with'], [firstDate, 'first show'], [lastDate, 'last show']] as [string | number, string][])
+      .map(([v, l]) => `<div class="bg-gray-800/60 rounded-lg px-3 py-2"><div class="text-white">${esc(String(v))}</div><div class="text-xs text-gray-500">${l}</div></div>`).join('');
+
+    const link = $('panel-artist-link') as HTMLAnchorElement;
+    if (details) { link.href = `/artists/${encodeURIComponent(details.ids[i])}`; link.classList.remove('hidden'); }
+    else link.classList.add('hidden');
+
+    $('panel-connections').innerHTML = conns.length
+      ? conns.map(([j, w]) => `<li><button class="conn w-full flex justify-between gap-3 py-1.5 text-left hover:text-white" data-i="${j}"><span>${esc(data.nodes[j][0])}</span><span class="text-gray-500 shrink-0">${w}×</span></button></li>`).join('')
+      : '<li class="text-gray-500">No shared bills on record</li>';
+
+    $('panel-shows').innerHTML = !details
+      ? '<li class="text-gray-500">Loading shows…</li>'
+      : showIdx.slice().reverse().map((si) => {
+          const [date, id, artists] = details!.shows[si];
+          const others = artists.filter((a) => a !== i).map((a) => data.nodes[a][0]);
+          const withText = others.length ? 'with ' + esc(others.slice(0, 3).join(', ')) + (others.length > 3 ? '…' : '') : '';
+          return `<li><a class="block py-1.5 hover:text-white" href="/shows/${encodeURIComponent(id)}"><span class="text-[#60A5FA]">${date}</span> <span class="text-gray-400">${withText}</span></a></li>`;
+        }).join('');
+
+    const panel = $('artist-panel');
+    panel.setAttribute('data-open', '');
+    panel.setAttribute('aria-hidden', 'false');
+    $('panel-body').scrollTop = 0;
   }
 
-  function moveTooltip(event: MouseEvent) {
-    const tooltip = document.getElementById('tooltip');
-    const container = document.getElementById('timeline-container');
-    if (!tooltip || !container) return;
-
-    const rect = container.getBoundingClientRect();
-    // Account for horizontal scroll position
-    const x = event.clientX - rect.left + container.scrollLeft + 15;
-    const y = event.clientY - rect.top - 10;
-    tooltip.style.left = `${x}px`;
-    tooltip.style.top = `${y}px`;
-  }
-
-  function hideTooltip() {
-    const tooltip = document.getElementById('tooltip');
-    if (tooltip) tooltip.classList.add('hidden');
-  }
-
-  // No longer needed - labels always shown
-  function updateLabelsVisibility() {
-    // Labels are always visible now
-  }
-
-  function dragstarted(event: d3.D3DragEvent<SVGCircleElement, TimelineNode, TimelineNode>, d: TimelineNode) {
-    if (!event.active) simulation.alphaTarget(0.3).restart();
-    // Lock x position to date, only allow y dragging
-    d.fx = xScale(new Date(d.firstShowDate));
-    d.fy = d.y;
-  }
-
-  function dragged(event: d3.D3DragEvent<SVGCircleElement, TimelineNode, TimelineNode>, d: TimelineNode) {
-    // Only allow vertical dragging, x is locked to date
-    d.fx = xScale(new Date(d.firstShowDate));
-    d.fy = event.y;
-  }
-
-  function dragended(event: d3.D3DragEvent<SVGCircleElement, TimelineNode, TimelineNode>, d: TimelineNode) {
-    if (!event.active) simulation.alphaTarget(0);
-    d.fx = null;
-    d.fy = null;
-  }
-
-  function showArtistPanel(artist: TimelineNode) {
-    const panel = document.getElementById('artist-panel');
-    const nameEl = document.getElementById('panel-artist-name');
-    const statsEl = document.getElementById('panel-stats');
-    const connectionsEl = document.getElementById('panel-connections');
-    const linkEl = document.getElementById('panel-artist-link') as HTMLAnchorElement;
-
-    if (!panel || !nameEl || !statsEl || !connectionsEl || !linkEl) return;
-
-    const getId = (node: any) => typeof node === 'string' ? node : node.id;
-
-    // Build node lookup map
-    const nodeMap = new Map<string, TimelineNode>();
-    networkData.nodes.forEach((n: TimelineNode) => nodeMap.set(n.id, n));
-
-    // Find connections from actual links
-    const connections = networkData.links
-      .filter((l: any) => getId(l.source) === artist.id || getId(l.target) === artist.id)
-      .map((l: any) => {
-        const otherId = getId(l.source) === artist.id ? getId(l.target) : getId(l.source);
-        const otherNode = nodeMap.get(otherId);
-        return { name: otherNode?.name || 'Unknown', weight: l.weight };
-      })
-      .sort((a, b) => b.weight - a.weight);
-
-    // Find last show date
-    const artistShows = showsData.filter(show =>
-      show.artists.some(a => a.id === artist.id)
-    );
-    const dates = artistShows.map(s => s.date).sort();
-    const lastShowDate = dates[dates.length - 1] || artist.firstShowDate;
-
-    nameEl.textContent = artist.name;
-    statsEl.innerHTML = `
-      <div><span class="text-[#BF0404]">${artist.firstShowDate}</span> First show</div>
-      <div><span class="text-[#BF0404]">${lastShowDate}</span> Last show</div>
-      <div><span class="text-[#BF0404]">${artist.showCount}</span> total shows</div>
-      <div><span class="text-[#BF0404]">${connections.length}</span> connections</div>
-    `;
-
-    // Set link to artist detail page
-    linkEl.href = `/artists/${encodeURIComponent(artist.id)}`;
-
-    connectionsEl.innerHTML = connections.map(c => `
-      <li class="flex justify-between">
-        <span>${c.name}</span>
-        <span class="text-gray-500">${c.weight} shows</span>
-      </li>
-    `).join('');
-
-    panel.classList.remove('translate-x-full');
-  }
-
-  function hideArtistPanel() {
-    const panel = document.getElementById('artist-panel');
-    panel?.classList.add('translate-x-full');
-  }
-
-  function searchTimeline(term: string) {
-    if (!networkData) return;
-
-    const searchLower = term.toLowerCase();
-    const matches = networkData.nodes.filter(n =>
-      n.name.toLowerCase().includes(searchLower)
-    );
-
-    // Highlight matches
-    nodesSelection
-      .attr('opacity', (d: any) =>
-        term ? (matches.includes(d) ? 1 : 0.2) : 1
-      );
-  }
-
-  // Initialize
-  document.addEventListener('DOMContentLoaded', async () => {
-    const [networkDataResult, showsDataResult] = await Promise.all([
-      loadNetworkData(),
-      loadShowsData()
-    ]);
-
-    if (networkDataResult && showsDataResult) {
-      showsData = showsDataResult;
-      initTimeline(networkDataResult);
+  function scrollToNode(i: number) {
+    if (isMobile) {
+      const rect = circles[i].getBoundingClientRect();
+      window.scrollTo({ top: window.scrollY + rect.top - window.innerHeight * 0.22, behavior: 'smooth' });
     } else {
-      const loading = document.getElementById('timeline-loading');
-      if (loading) {
-        loading.innerHTML = `
-          <div class="text-center">
-            <p class="text-gray-400 mb-4">Timeline data is being processed.</p>
-            <p class="text-gray-500 text-sm">Run the export script to generate the data.</p>
-          </div>
-        `;
-      }
+      const container = $('timeline-container');
+      container.scrollTo({ left: xy(i)[0] - container.clientWidth / 2, behavior: 'smooth' });
+      container.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
     }
+  }
 
-    // Event handlers
-    document.getElementById('close-panel')?.addEventListener('click', clearSelection);
+  function scrollToYear(year: number) {
+    const p = tpos(`${year}-01-01`);
+    if (isMobile) {
+      const svgRect = $('timeline-svg').getBoundingClientRect();
+      const scale = svgRect.width / (layout.cross + GUTTER);
+      const top = svgRect.top + window.scrollY + (p + M.top) * scale;
+      window.scrollTo({ top: top - HEADER - $('year-bar').offsetHeight - 8, behavior: 'smooth' });
+    } else {
+      $('timeline-container').scrollTo({ left: p + M.left - 40, behavior: 'smooth' });
+    }
+  }
 
-    document.getElementById('scroll-to-start')?.addEventListener('click', () => {
-      const container = document.getElementById('timeline-container');
-      if (container) {
-        container.scrollTo({ left: 0, behavior: 'smooth' });
+  function showTooltip(event: MouseEvent, title: string, body: string) {
+    const tip = $('tooltip');
+    const container = $('timeline-container');
+    const box = container.getBoundingClientRect();
+    $('tooltip-name').textContent = title;
+    $('tooltip-stats').textContent = body;
+    tip.classList.remove('hidden');
+    tip.style.left = `${event.clientX - box.left + container.scrollLeft + 14}px`;
+    tip.style.top = `${event.clientY - box.top - tip.offsetHeight - 10}px`;
+  }
+  function hideTooltip() { $('tooltip').classList.add('hidden'); }
+
+  function setupSearch() {
+    const input = $('timeline-search') as HTMLInputElement;
+    const list = $('search-results');
+    let timer = 0;
+    const run = () => {
+      const q = input.value.trim().toLowerCase();
+      if (!q) {
+        list.classList.add('hidden');
+        if (selected === null) circles.forEach((c) => (c.style.opacity = '1'));
+        return;
       }
-    });
-
-    document.getElementById('scroll-to-end')?.addEventListener('click', () => {
-      const container = document.getElementById('timeline-container');
-      if (container) {
-        container.scrollTo({ left: container.scrollWidth, behavior: 'smooth' });
+      const hits: number[] = [];
+      data.nodes.forEach((n, i) => { if (n[0].toLowerCase().includes(q)) hits.push(i); });
+      const starts = (i: number) => (data.nodes[i][0].toLowerCase().startsWith(q) ? 0 : 1);
+      hits.sort((a, b) => starts(a) - starts(b) || data.nodes[b][1] - data.nodes[a][1]);
+      if (selected === null) {
+        const set = new Set(hits);
+        circles.forEach((c, i) => (c.style.opacity = set.has(i) ? '1' : '0.15'));
       }
+      list.innerHTML = hits.length
+        ? hits.slice(0, 8).map((i) => `<li><button class="hit w-full text-left px-4 py-2.5 hover:bg-gray-800 flex justify-between gap-3" data-i="${i}"><span>${esc(data.nodes[i][0])}</span><span class="text-gray-500 text-xs">${data.nodes[i][3].slice(0, 4)}</span></button></li>`).join('')
+        : '<li class="px-4 py-2.5 text-gray-500">No match</li>';
+      list.classList.remove('hidden');
+    };
+    input.addEventListener('input', () => { clearTimeout(timer); timer = window.setTimeout(run, 120); });
+    input.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') (list.querySelector('.hit') as HTMLButtonElement | null)?.click();
     });
+    list.addEventListener('click', (e) => {
+      const b = (e.target as HTMLElement).closest('.hit') as HTMLElement | null;
+      if (!b) return;
+      list.classList.add('hidden');
+      input.blur();
+      selectArtist(+b.dataset.i!, true);
+    });
+    document.addEventListener('click', (e) => {
+      if (!(e.target as HTMLElement).closest('#search-results, #timeline-search')) list.classList.add('hidden');
+    });
+  }
 
-    const searchInput = document.getElementById('timeline-search') as HTMLInputElement;
-    let searchTimeout: number;
-    searchInput?.addEventListener('input', (e) => {
-      clearTimeout(searchTimeout);
-      searchTimeout = window.setTimeout(() => {
-        searchTimeline((e.target as HTMLInputElement).value);
-      }, 300);
+  // Show and artist pages link here as /network#show-<id> or #artist-<id>
+  function handleHash() {
+    if (!details) return;
+    const m = location.hash.match(/^#(show|artist)-(.+)$/);
+    if (!m) return;
+    const id = decodeURIComponent(m[2]);
+    if (m[1] === 'artist') {
+      const i = details.ids.indexOf(id);
+      if (i >= 0) selectArtist(i, true);
+    } else {
+      const show = details.shows.find((s) => s[1] === id);
+      if (show && show[2].length) selectArtist(show[2][0], true);
+    }
+  }
+
+  async function init() {
+    try {
+      data = await (await fetch('/data/timeline.json')).json();
+    } catch {
+      $('timeline-loading').innerHTML = '<span class="text-gray-400">Could not load the timeline. Try reloading.</span>';
+      return;
+    }
+    layout = isMobile ? data.mobile : data.desktop;
+    startMs = new Date(data.start).getTime();
+    spanMs = new Date(data.end).getTime() - startMs;
+    buildPoints();
+    buildAdjacency();
+    render();
+    setupSearch();
+
+    document.querySelectorAll<HTMLButtonElement>('.year-chip').forEach((b) =>
+      b.addEventListener('click', () => scrollToYear(+b.dataset.year!)));
+    $('close-panel').addEventListener('click', clearSelection);
+    $('artist-panel').addEventListener('click', (e) => {
+      const b = (e.target as HTMLElement).closest('.conn') as HTMLElement | null;
+      if (b) selectArtist(+b.dataset.i!, true);
     });
-  });
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape') clearSelection(); });
+
+    // Second file: artist ids and shows, only needed once someone taps
+    try {
+      details = await (await fetch('/data/timeline-details.json')).json();
+      buildShowsIndex();
+      if (selected !== null) { drawSelection(selected); showPanel(selected); }
+      handleHash();
+    } catch {
+      /* the chart still works without show details */
+    }
+  }
+
+  init();
 </script>
