@@ -3,10 +3,14 @@
   "type": "module",
   "version": "0.0.1",
   "scripts": {
+    "data": "node scripts/build-data.mjs",
+    "predev": "node scripts/build-data.mjs",
     "dev": "astro dev",
+    "prebuild": "node scripts/build-data.mjs",
     "build": "astro build",
     "preview": "astro preview",
-    "astro": "astro"
+    "astro": "astro",
+    "postbuild": "pagefind --site dist"
   },
   "dependencies": {
     "@tailwindcss/vite": "^4.1.18",
@@ -14,5 +18,8 @@
     "astro": "^5.16.8",
     "d3": "^7.9.0",
     "tailwindcss": "^4.1.18"
+  },
+  "devDependencies": {
+    "pagefind": "^1.6.0"
   }
 }

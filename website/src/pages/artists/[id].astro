@@ -38,20 +38,22 @@ const { artist, shows, firstShowDate } = Astro.props;
 const lastShowDate = shows[0]?.date || artist.lastYear;
 ---
 
-<Layout title={artist.name}>
-  <section class="container mx-auto px-4 py-16">
+<Layout title={artist.name} description={`${artist.name} played ${artist.showCount} shows at Velour Live Music Gallery in Provo, ${artist.firstYear}–${artist.lastYear}.`}>
+  <section class="container mx-auto px-4 py-8 md:py-16" data-pagefind-body>
+    <span hidden data-pagefind-filter="type:Artist"></span>
+    <span hidden data-pagefind-meta={`years:${artist.firstYear}–${artist.lastYear}`}></span>
     <div class="max-w-4xl mx-auto">
       <!-- Back link -->
-      <a href="/artists" class="text-[#BF0404] hover:text-[#F20505] mb-8 inline-block">
+      <a href="/artists" class="text-[#BF0404] hover:text-[#F20505] mb-6 md:mb-8 inline-block" data-pagefind-ignore>
         ← Back to Artists
       </a>
 
       <!-- Artist header -->
       <div class="mb-8">
-        <h1 class="text-4xl font-bold text-white mb-6">{artist.name}</h1>
+        <h1 class="text-3xl md:text-4xl font-bold text-white mb-6 break-words" data-pagefind-meta="title" data-pagefind-weight="10">{artist.name}</h1>
 
         <!-- Stats -->
-        <div class="grid grid-cols-2 md:grid-cols-4 gap-4">
+        <div class="grid grid-cols-2 md:grid-cols-4 gap-3 md:gap-4" data-pagefind-ignore>
           <div class="card text-center">
             <div class="text-2xl font-bold text-[#BF0404] mb-1">{artist.showCount}</div>
             <div class="text-gray-400 text-sm">Shows</div>
@@ -99,8 +101,8 @@ const lastShowDate = shows[0]?.date || artist.lastYear;
         )}
       </div>
 
-      <!-- Shows list -->
-      <div class="card">
+      <!-- Shows list (left out of search so artist pages rank on their name) -->
+      <div class="card" data-pagefind-ignore>
         <h2 class="text-2xl font-bold text-white mb-6">Shows at Velour</h2>
 
         {shows.length === 0 ? (
@@ -140,9 +142,9 @@ const lastShowDate = shows[0]?.date || artist.lastYear;
       </div>
 
       <!-- View in timeline -->
-      <div class="mt-8">
+      <div class="mt-8" data-pagefind-ignore>
         <a
-          href={`/network`}
+          href={`/network#artist-${artist.id}`}
           class="inline-block bg-[#BF0404] hover:bg-[#F20505] text-white font-bold px-6 py-3 rounded-lg transition-colors"
         >
           View in Timeline →

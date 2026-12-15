@@ -2,91 +2,114 @@
 import Layout from '../../layouts/Layout.astro';
 
 export async function getStaticPaths() {
-  // Load shows data at build time
   const fs = await import('fs');
   const path = await import('path');
   const showsPath = path.join(process.cwd(), 'public/data/shows.json');
   const showsData = JSON.parse(fs.readFileSync(showsPath, 'utf-8'));
 
-  return showsData.map((show: any) => ({
+  // Sorted by date so each show can link to the night before and after
+  const sorted = [...showsData].sort((a: any, b: any) => a.date.localeCompare(b.date));
+  const brief = (s: any) => s && { id: s.id, date: s.date, name: s.artists[0]?.name || s.title };
+
+  return sorted.map((show: any, i: number) => ({
     params: { id: show.id },
-    props: { show },
+    props: { show, prev: brief(sorted[i - 1]), next: brief(sorted[i + 1]) },
   }));
 }
 
-const { show } = Astro.props;
+const { show, prev, next } = Astro.props;
+
+const longDate = new Date(`${show.date}T12:00:00`).toLocaleDateString('en-US', {
+  weekday: 'long', year: 'numeric', month: 'long', day: 'numeric',
+});
+const lineup = show.artists.map((a: any) => a.name).join(', ');
+const pageTitle = lineup ? `${lineup} · ${show.date}` : show.title;
 ---
 
-<Layout title={show.title}>
-  <section class="container mx-auto px-4 py-16">
-    <div class="max-w-4xl mx-auto">
-      <!-- Back link -->
-      <a href="/network" class="text-[#BF0404] hover:text-[#F20505] mb-8 inline-block">
-        ← Back to Timeline
+<Layout title={pageTitle} description={`${lineup || show.title} at Velour Live Music Gallery, Provo, on ${longDate}.`}>
+  <section class="container mx-auto px-4 py-8 md:py-16" data-pagefind-body>
+    <span hidden data-pagefind-filter="type:Show"></span>
+    <span hidden data-pagefind-filter={`year:${show.date.slice(0, 4)}`}></span>
+    <span hidden data-pagefind-meta={`title:${lineup || show.title}`}></span>
+    <span hidden data-pagefind-meta={`date:${show.date}`}></span>
+
+    <div class="max-w-3xl mx-auto">
+      <a href="/network" class="text-[#BF0404] hover:text-[#F20505] mb-6 md:mb-8 inline-block" data-pagefind-ignore>
+        ← Timeline
       </a>
 
-      <!-- Show header -->
-      <div class="mb-8">
-        <div class="text-[#BF0404] font-bold mb-2">{show.date}</div>
-        <h1 class="text-4xl font-bold text-white mb-4">{show.title}</h1>
+      <div class="mb-6 md:mb-8">
+        <div class="text-[#BF0404] font-bold mb-2"><time datetime={show.date}>{longDate}</time></div>
+        <h1 class="text-2xl md:text-4xl font-bold text-white mb-4 break-words">{show.title}</h1>
         {show.genre && (
-          <div class="inline-block px-3 py-1 bg-gray-800 rounded-full text-sm text-gray-300">
-            {show.genre}
-          </div>
+          <div class="inline-block px-3 py-1 bg-gray-800 rounded-full text-sm text-gray-300">{show.genre}</div>
         )}
       </div>
 
-      <!-- Show details -->
       <div class="card space-y-6">
         <div>
-          <h2 class="text-xl font-bold text-white mb-4">Artists</h2>
-          <div class="space-y-2">
+          <h2 class="text-xl font-bold text-white mb-4">Lineup</h2>
+          <ul class="space-y-1">
             {show.artists.map((artist: any) => (
-              <div class="flex items-center gap-3">
-                <a
-                  href={`/artists/${artist.id}`}
-                  class="text-[#F0F0F0] hover:text-[#BF0404] transition-colors text-lg"
-                >
+              <li class="flex flex-wrap items-center gap-x-3 gap-y-1">
+                <a href={`/artists/${artist.id}`} class="text-[#F0F0F0] hover:text-[#BF0404] transition-colors text-lg py-1">
                   {artist.name}
                 </a>
                 {artist.isHeadliner && (
-                  <span class="text-xs px-2 py-1 bg-[#BF0404]/20 text-[#F20505] rounded">
-                    Headliner
-                  </span>
+                  <span class="text-xs px-2 py-1 bg-[#BF0404]/20 text-[#F20505] rounded" data-pagefind-ignore>Headliner</span>
                 )}
-              </div>
+              </li>
             ))}
-          </div>
+          </ul>
         </div>
 
-        <div class="grid grid-cols-2 gap-4 pt-6 border-t border-gray-800">
+        <div class="grid grid-cols-2 gap-4 pt-6 border-t border-gray-800" data-pagefind-ignore>
           <div>
-            <div class="text-gray-500 text-sm">Event Type</div>
+            <div class="text-gray-500 text-sm">Event type</div>
             <div class="text-gray-300 capitalize">{show.eventType.replace('_', ' ')}</div>
           </div>
           {show.ticketPrice && (
             <div>
-              <div class="text-gray-500 text-sm">Ticket Price</div>
+              <div class="text-gray-500 text-sm">Tickets</div>
               <div class="text-gray-300">{show.ticketPrice}</div>
             </div>
           )}
-          {show.soldOut && (
-            <div class="col-span-2">
-              <div class="text-[#F20505] font-bold">SOLD OUT</div>
-            </div>
-          )}
+          {show.soldOut && <div class="col-span-2 text-[#F20505] font-bold">SOLD OUT</div>}
         </div>
       </div>
 
-      <!-- View in timeline -->
-      <div class="mt-8">
-        <a
-          href={`/network#show-${show.id}`}
-          class="inline-block bg-[#BF0404] hover:bg-[#F20505] text-white font-bold px-6 py-3 rounded-lg transition-colors"
-        >
-          View in Timeline →
-        </a>
+      <!-- Room for phase 2: videos, posters and memories from people who were there -->
+      <div class="card mt-6 border border-dashed border-gray-700" data-pagefind-ignore>
+        <h2 class="text-lg font-bold text-white mb-2">Were you there?</h2>
+        <p class="text-gray-400 text-sm">
+          Videos, poster photos and stories from this night are coming soon. If you have any, hang on to them.
+        </p>
       </div>
+
+      <div class="mt-6 flex flex-wrap gap-3" data-pagefind-ignore>
+        {show.artists.length > 0 && (
+          <a href={`/network#show-${show.id}`} class="inline-block bg-[#BF0404] hover:bg-[#F20505] text-white font-bold px-5 py-3 rounded-lg transition-colors">
+            See it on the Timeline →
+          </a>
+        )}
+      </div>
+
+      <nav class="mt-10 grid grid-cols-2 gap-3 text-sm" aria-label="Nearby shows" data-pagefind-ignore>
+        {prev ? (
+          <a href={`/shows/${prev.id}`} class="card block hover:bg-gray-800">
+            <div class="text-gray-500">← Earlier</div>
+            <div class="text-[#BF0404]">{prev.date}</div>
+            <div class="text-gray-300 truncate">{prev.name}</div>
+          </a>
+        ) : <span />}
+        {next ? (
+          <a href={`/shows/${next.id}`} class="card block text-right hover:bg-gray-800">
+            <div class="text-gray-500">Later →</div>
+            <div class="text-[#BF0404]">{next.date}</div>
+            <div class="text-gray-300 truncate">{next.name}</div>
+          </a>
+        ) : <span />}
+      </nav>
     </div>
   </section>
 </Layout>
