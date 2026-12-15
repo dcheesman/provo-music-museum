@@ -315,7 +315,9 @@ const years = Array.from({ length: 21 }, (_, i) => 2006 + i);
     hideTooltip();
     drawSelection(i);
     showPanel(i);
-    if (scroll) scrollToNode(i);
+    // Phone: always keep the bubble in sight above the sheet. Desktop: only when asked.
+    if (isMobile) requestAnimationFrame(() => keepAboveSheet(i, scroll));
+    else if (scroll) scrollToNode(i);
   }
 
   function clearSelection() {
@@ -329,6 +331,7 @@ const years = Array.from({ length: 21 }, (_, i) => 2006 + i);
     const panel = $('artist-panel');
     panel.removeAttribute('data-open');
     panel.setAttribute('aria-hidden', 'true');
+    if (isMobile) document.body.style.paddingBottom = '';
   }
 
   function showPanel(i: number) {
@@ -364,15 +367,26 @@ const years = Array.from({ length: 21 }, (_, i) => 2006 + i);
     $('panel-body').scrollTop = 0;
   }
 
+  // Phone: the visible strip is between the sticky bars and the top of the
+  // bottom sheet. If the bubble is outside it (or `center` is set), scroll so
+  // it sits in the middle of that strip.
+  function keepAboveSheet(i: number, center: boolean) {
+    const sheetH = $('artist-panel').offsetHeight;
+    // Room at the end of the page so bubbles near 2026 can still clear the sheet
+    document.body.style.paddingBottom = `${sheetH}px`;
+    const top = HEADER + $('year-bar').offsetHeight + 8;
+    const bottom = window.innerHeight - sheetH - 8;
+    const rect = circles[i].getBoundingClientRect();
+    const hidden = rect.top < top || rect.bottom > bottom;
+    if (!center && !hidden) return;
+    const mid = (rect.top + rect.bottom) / 2;
+    window.scrollBy({ top: mid - (top + bottom) / 2, behavior: 'smooth' });
+  }
+
   function scrollToNode(i: number) {
-    if (isMobile) {
-      const rect = circles[i].getBoundingClientRect();
-      window.scrollTo({ top: window.scrollY + rect.top - window.innerHeight * 0.22, behavior: 'smooth' });
-    } else {
-      const container = $('timeline-container');
-      container.scrollTo({ left: xy(i)[0] - container.clientWidth / 2, behavior: 'smooth' });
-      container.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-    }
+    const container = $('timeline-container');
+    container.scrollTo({ left: xy(i)[0] - container.clientWidth / 2, behavior: 'smooth' });
+    container.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
   }
 
   function scrollToYear(year: number) {
