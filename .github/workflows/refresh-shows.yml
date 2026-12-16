@@ -1,0 +1,63 @@
+# Once a month, pull new shows from Velour's calendar feed and open a PR.
+# Nothing goes live until Dean merges the PR (Vercel deploys on merge).
+#
+# Needs, once:
+#   - repo secret ANTHROPIC_API_KEY (artist parsing)
+#   - Settings > Actions > General > "Allow GitHub Actions to create and approve pull requests"
+# Run it by hand any time: Actions tab > Refresh shows > Run workflow.
+
+name: Refresh shows
+
+on:
+  schedule:
+    - cron: "0 15 2 * *" # 2nd of each month, 8 or 9 am in Utah
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency: refresh-shows
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: tools/requirements.txt
+
+      - run: pip install -r tools/requirements.txt
+
+      - name: Import new shows (up to yesterday, Utah time)
+        id: import
+        working-directory: tools
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+        run: |
+          python import_eventcalendar.py --require-llm --no-backup \
+            --until "$(TZ=America/Denver date -d yesterday +%F)" \
+            --summary "$RUNNER_TEMP/summary.md"
+
+      - name: Export website data
+        if: steps.import.outputs.added != '0'
+        working-directory: tools
+        run: python export_website_data.py
+
+      - name: Open a PR
+        if: steps.import.outputs.added != '0'
+        uses: peter-evans/create-pull-request@v7
+        with:
+          branch: auto/refresh-shows
+          delete-branch: true
+          add-paths: |
+            data/clean
+            website/public/data
+          commit-message: "Add ${{ steps.import.outputs.added }} new shows from Velour's calendar"
+          title: "New Velour shows: ${{ steps.import.outputs.added }} added"
+          body-path: ${{ runner.temp }}/summary.md

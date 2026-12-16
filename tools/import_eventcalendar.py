@@ -21,6 +21,7 @@ Then run export_website_data.py to update the website data.
 import argparse
 import html
 import json
+import os
 import re
 import shutil
 import sys
@@ -40,8 +41,8 @@ FEED = "https://api.eventcalendarapp.com/events?id=10761&widgetUuid=02e112b7-44a
 USER_AGENT = "provo-music-museum-archive/1.0"
 ROOT = Path(__file__).parent.parent
 
-# Non-music events that show up on the calendar (film festival days, rentals)
-NON_MUSIC = re.compile(r"film\s*quest|prep day|private event|private rental", re.I)
+# Non-music events that show up on the calendar (film festival days, rentals, closed nights)
+NON_MUSIC = re.compile(r"film\s*quest|prep day|private event|private rental|\bclosed\b|holiday break", re.I)
 
 
 def fetch_page(page: int) -> dict:
@@ -86,8 +87,11 @@ def build_show(event: dict, parser: ArtistParser, store: DataStore) -> Show:
     description = plain(event.get("longDescription")) or plain(event.get("shortDescription"))
     result = parser.parse(title, description, show_date)
     if NON_MUSIC.search(title):
-        result.is_music_event, result.event_type, result.artists = False, "other", []
+        kind = "closed" if re.search(r"\bclosed\b|holiday break", title, re.I) else "other"
+        result.is_music_event, result.event_type, result.artists = False, kind, []
         result.needs_review, result.review_reason = False, None
+    elif result.event_type == "concert" and not result.artists:
+        result.needs_review, result.review_reason = True, "No artists found in the listing"
 
     show = Show(
         date=show_date,
@@ -125,25 +129,37 @@ def main():
     ap.add_argument("--until", default=date.today().isoformat(), help="Last show date to import (default: today)")
     ap.add_argument("--since", default="2026-01-01", help="First show date to import (default: 2026-01-01)")
     ap.add_argument("--dry-run", action="store_true", help="Parse and print, save nothing")
+    ap.add_argument("--require-llm", action="store_true", help="Stop if no ANTHROPIC_API_KEY (the rules parser mangles names)")
+    ap.add_argument("--no-backup", action="store_true", help="Skip the data/clean backup (CI runs are throwaway anyway)")
+    ap.add_argument("--summary", help="Write a Markdown summary of what was added to this file (used as the PR body)")
     args = ap.parse_args()
+
+    store = DataStore()
+    parser = ArtistParser()
+    print(f"Artist parsing: {'Claude API' if parser.use_llm else 'rules only (no API key)'}")
+    if args.require_llm and not parser.use_llm:
+        print("No ANTHROPIC_API_KEY, stopping (--require-llm).")
+        return 1
 
     print("Reading the Velour calendar feed...")
     events = [e for e in fetch_all_events() if args.since <= e["timezoneStart"][:10] <= args.until]
     print(f"{len(events)} events between {args.since} and {args.until}")
 
-    store = DataStore()
-    parser = ArtistParser()
-    print(f"Artist parsing: {'Claude API' if parser.use_llm else 'rules only (no API key)'}")
+    # Dates already in the archive before this run. Checked against this set, not the
+    # live store, so a second event on the same night (early + late show) still comes in.
+    existing = {e["timezoneStart"][:10] for e in events if store.find_shows_by_date(e["timezoneStart"][:10])}
+    new_events = [e for e in events if e["timezoneStart"][:10] not in existing]
 
-    if not args.dry_run:
+    if new_events and not args.dry_run and not args.no_backup:
         backup = ROOT / "data" / "backups" / datetime.now().strftime("%Y%m%d_%H%M%S")
         shutil.copytree(ROOT / "data" / "clean", backup)
         print(f"Backed up data/clean to {backup.relative_to(ROOT)}")
 
     added, skipped, review = 0, 0, 0
+    rows = []
     for e in events:
         show_date = e["timezoneStart"][:10]
-        if store.find_shows_by_date(show_date):
+        if show_date in existing:
             skipped += 1
             print(f"  skip {show_date}: already in the archive")
             continue
@@ -159,13 +175,40 @@ def main():
         review += show.needs_review
         names = ", ".join(store.get_artist(sa.artist_id).name for sa in show.artists)
         print(f"  add  {show_date} [{show.event_type}] {names or show.title}{'  (needs review)' if show.needs_review else ''}")
+        rows.append((show_date, show.event_type, names or show.title, (show.review_notes or "yes") if show.needs_review else ""))
 
+    set_output("added", added)
     if args.dry_run:
         print("\nDry run: nothing saved.")
-        return
+        return 0
+    if not added:
+        print(f"\nNothing new (skipped {skipped} already in the archive).")
+        return 0
     store.save()
     print(f"\nAdded {added} shows, skipped {skipped}, {review} flagged for review in the admin tool.")
     print("Next: python export_website_data.py")
+    if args.summary:
+        write_summary(Path(args.summary), rows, review)
+    return 0
+
+
+def set_output(name: str, value) -> None:
+    """Pass a value to later GitHub Actions steps (no-op outside Actions)."""
+    out = os.environ.get("GITHUB_OUTPUT")
+    if out:
+        with open(out, "a") as f:
+            f.write(f"{name}={value}\n")
+
+
+def write_summary(path: Path, rows: list, review: int) -> None:
+    md = "Shows from Velour's calendar feed (`tools/import_eventcalendar.py`), parsed by Claude.\n\n"
+    if review:
+        md += f"**{review} flagged for review.** Check them in the admin tool, or fix names in this PR before merging.\n\n"
+    md += "| Date | Type | Artists | Review |\n|---|---|---|---|\n"
+    for d, kind, names, why in rows:
+        md += f"| {d} | {kind} | {names.replace('|', '/')} | {why.replace('|', '/')} |\n"
+    md += "\nMerging updates the live site. Close without merging to skip these.\n"
+    path.write_text(md)
 
 
 if __name__ == "__main__":

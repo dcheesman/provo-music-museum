@@ -4,3 +4,4 @@ anthropic>=0.18.0      # Claude API for LLM parsing
 # Already in main requirements.txt (included for completeness):
 # pandas>=1.5.0        # Data manipulation
 # requests>=2.28.0     # HTTP requests
+python-dotenv>=1.0.0   # loads ANTHROPIC_API_KEY from .env locally
