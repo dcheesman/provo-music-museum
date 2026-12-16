@@ -137,6 +137,8 @@ IMPORTANT PARSING RULES:
 7. "& the [Something]" usually means one act (e.g., "Joshua James & the Southern Boys" is ONE act)
 8. Venue names like "Velour" and event names like "Cabaret Velour" are NOT artists
 9. Calendar day numbers at the start (like "02", "13") should be stripped
+10. Clear event or series names are NOT artists: numbered nights, showcases, festivals, battles of the bands, tribute nights, concert series (e.g., "New Band Showcase #1", "LES FEMMES DE VELOUR (Night #2)", "Battle of the Bands Finals"). For those, take the artists from the description if it names them; otherwise return an empty artists list. A plain title that could be a band name (e.g., "Hug The Warrior", "The Happy Return") IS the headliner, and the description usually lists the openers
+11. Tour names, quoted subtitles and "Single Release" / "Album Release" are notes, not part of the artist name
 
 Return a JSON object with this exact structure:
 {{
@@ -161,13 +163,14 @@ Return ONLY the JSON, no other text."""
 
         try:
             response = self._client.messages.create(
-                model="claude-sonnet-4-20250514",
+                model="claude-sonnet-5-5",
                 max_tokens=1024,
                 messages=[{"role": "user", "content": prompt}]
             )
 
             # Extract JSON from response
-            response_text = response.content[0].text.strip()
+            # Newer models can return a thinking block before the text
+            response_text = next(b.text for b in response.content if getattr(b, "type", "") == "text").strip()
 
             # Handle markdown code blocks
             if response_text.startswith("```"):

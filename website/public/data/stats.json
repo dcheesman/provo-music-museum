@@ -1,10 +1,10 @@
 {
-  "totalShows": 4374,
-  "musicShows": 4135,
-  "totalArtists": 3076,
+  "totalShows": 4541,
+  "musicShows": 4279,
+  "totalArtists": 3192,
   "dateRange": {
     "earliest": "2006-01-13",
-    "latest": "2026-01-08"
+    "latest": "2026-12-15"
   },
   "showsByYear": {
     "2006": 280,
@@ -27,6 +27,6 @@
     "2023": 196,
     "2024": 181,
     "2025": 184,
-    "2026": 8
+    "2026": 152
   }
 }
